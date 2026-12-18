@@ -1,0 +1,98 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Phases 1–8 &amp; Drift · GPU Supply Chain AI/ML{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>Phase 1–8 Execution Console &amp; Drift Monitoring</h1>
+  <p class="subtitle">
+    Execute individual AI/ML pipeline phases via <code>PhaseOrchestrator</code> and inspect PSI/KS feature drift alerts.
+  </p>
+</div>
+
+<section class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+    <div>
+      <h2>Pipeline Phases (1–8)</h2>
+      <p class="kpi-meta">Leakage Negative Control (with <code>coverage_ratio</code> injected): F1 = <strong>{{ leakage_f1 }}</strong> (blocked in production by <code>LeakageGuard</code>)</p>
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="phase_target" value="all">
+      <button type="submit" class="btn btn-primary">Re-Run All Phases (1–8)</button>
+    </form>
+  </div>
+
+  <div class="table-wrap mt-1">
+    <table>
+      <thead>
+        <tr><th>Phase</th><th>Title</th><th>Report File</th><th>Status</th><th>Action</th></tr>
+      </thead>
+      <tbody>
+        {% for p in phases %}
+          <tr>
+            <td><strong>Phase {{ p.phase_id }}</strong></td>
+            <td>{{ p.title }}</td>
+            <td><code>{{ p.report_name }}</code></td>
+            <td>
+              {% if p.completed %}
+                <span class="badge badge-ok">Completed</span>
+              {% else %}
+                <span class="badge badge-warn">Not Run</span>
+              {% endif %}
+            </td>
+            <td>
+              <form method="post" style="display:inline;">
+                {% csrf_token %}
+                <input type="hidden" name="phase_target" value="{{ p.phase_id }}">
+                <button type="submit" class="btn btn-secondary btn-sm">Run Phase {{ p.phase_id }}</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="grid grid-2 mt-2">
+  <div class="card">
+    <h2>Covariate Drift Monitoring (Train vs Hold-Out)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Feature</th><th>PSI</th><th>KS Stat</th><th>KS p-value</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for feat, d in monitoring.feature_drift.items %}
+            <tr>
+              <td><code>{{ feat }}</code></td>
+              <td>{{ d.psi }}</td>
+              <td>{{ d.ks_statistic }}</td>
+              <td>{{ d.ks_pvalue }}</td>
+              <td>
+                {% if d.drift_alert %}
+                  <span class="badge badge-warn">Drift Detected</span>
+                {% else %}
+                  <span class="badge badge-ok">Stable</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Pipeline Health &amp; Data Cleaning Summary</h2>
+    <table>
+      <tbody>
+        <tr><th>Demand Beats Naive Baseline</th><td>{% if monitoring.health.demand_beats_naive %}<span class="badge badge-ok">Yes</span>{% else %}<span class="badge badge-danger">No</span>{% endif %}</td></tr>
+        <tr><th>Shortage Recall OK (&ge; 0.70)</th><td>{% if monitoring.health.shortage_recall_ok %}<span class="badge badge-ok">Yes</span>{% else %}<span class="badge badge-danger">No</span>{% endif %}</td></tr>
+        <tr><th>Retrain Recommended</th><td>{% if monitoring.health.retrain_recommended %}<span class="badge badge-warn">Yes</span>{% else %}<span class="badge badge-ok">No</span>{% endif %}</td></tr>
+        <tr><th>Market Duplicates Removed</th><td>{{ cleaning.market_train.duplicates_removed }}</td></tr>
+        <tr><th>Market 5&times; Outliers Removed</th><td>{{ cleaning.market_train.outliers_removed }}</td></tr>
+        <tr><th>Train / Test Rows</th><td>{{ cleaning.train_rows }} / {{ cleaning.test_rows }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

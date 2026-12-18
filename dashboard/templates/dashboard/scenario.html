@@ -1,0 +1,103 @@
+{% extends "dashboard/base.html" %}
+{% block title %}What-If Simulator · GPU Supply Chain AI/ML{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>Interactive What-If Scenario Simulator</h1>
+  <p class="subtitle">Test weekly demand, fab capacity, yield, inventory, and supplier delay assumptions using the serialized champion models.</p>
+</div>
+
+<div class="grid grid-2">
+  <section class="card">
+    <h2>Scenario Parameters</h2>
+    <form method="post">
+      {% csrf_token %}
+      <div class="form-grid">
+        {% for field in form %}
+          <div class="form-field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}
+              <div class="badge badge-danger">{{ field.errors|striptags }}</div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+      <div class="mt-1">
+        <button type="submit" class="btn btn-primary">Run What-If Forecast</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Latest Simulation Result</h2>
+    {% if latest_run %}
+      <div class="grid grid-2 mt-1">
+        <div class="card">
+          <div class="kpi-label">Forecast Demand</div>
+          <div class="kpi-value">{{ latest_run.forecast_demand }}</div>
+          <div class="kpi-meta">{{ latest_run.gpu_family }} · {{ latest_run.region }} · Week {{ latest_run.week_of_year }}</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Forecast Supply</div>
+          <div class="kpi-value">{{ latest_run.forecast_supply }}</div>
+          <div class="kpi-meta">Coverage Ratio: {{ latest_run.coverage }}</div>
+        </div>
+      </div>
+      <div class="card mt-1">
+        <div class="kpi-label">Net Gap (Demand − Supply) &amp; Shortage Alert</div>
+        <div class="kpi-value">
+          {{ latest_run.gap }} units
+          {% if latest_run.shortage == "YES" %}
+            <span class="badge badge-danger">SHORTAGE: YES</span>
+          {% else %}
+            <span class="badge badge-ok">SHORTAGE: NO</span>
+          {% endif %}
+        </div>
+        <div class="kpi-meta">Safety buffer multiplier: {{ latest_run.safety_buffer }} · Saved at {{ latest_run.created_at }}</div>
+      </div>
+    {% else %}
+      <p class="subtitle">Submit the scenario parameters on the left to generate and log your first forecast.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card mt-2">
+  <h2>Saved Simulation History (SQLite)</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Time</th><th>Family</th><th>Region</th><th>Week</th><th>Yield<sub>t-1</sub></th><th>Delay<sub>t-1</sub></th>
+          <th>Demand</th><th>Supply</th><th>Gap</th><th>Coverage</th><th>Shortage</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in recent_runs %}
+          <tr>
+            <td>{{ r.created_at|date:"Y-m-d H:i" }}</td>
+            <td>{{ r.gpu_family }}</td>
+            <td>{{ r.region }}</td>
+            <td>{{ r.week_of_year }}</td>
+            <td>{{ r.yield_lag1 }}</td>
+            <td>{{ r.delay_lag1 }}</td>
+            <td>{{ r.forecast_demand }}</td>
+            <td>{{ r.forecast_supply }}</td>
+            <td>{{ r.gap }}</td>
+            <td>{{ r.coverage }}</td>
+            <td>
+              {% if r.shortage == "YES" %}
+                <span class="badge badge-danger">YES</span>
+              {% else %}
+                <span class="badge badge-ok">no</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="11">No saved scenario runs yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

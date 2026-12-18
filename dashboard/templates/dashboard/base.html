@@ -1,0 +1,44 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Chip Demand &amp; Risk Analytics AI/ML{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'dashboard/css/style.css' %}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="{% url 'dashboard:overview' %}" class="brand">
+        <span class="brand-dot"></span>
+        GPU Supply Chain AI/ML Studio
+      </a>
+      <nav class="nav">
+        <a href="{% url 'dashboard:overview' %}" class="{% if nav_active == 'overview' %}active{% endif %}">Overview &amp; Charts</a>
+        <a href="{% url 'dashboard:scenario' %}" class="{% if nav_active == 'scenario' %}active{% endif %}">What-If Simulator</a>
+        <a href="{% url 'dashboard:segments' %}" class="{% if nav_active == 'segments' %}active{% endif %}">Segments &amp; Anomalies</a>
+        <a href="/admin/">Admin</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    {% if messages %}
+      <div class="alerts">
+        {% for message in messages %}
+          <div class="alert {% if message.tags == 'error' %}alert-error{% else %}alert-success{% endif %}">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    Simulated GPU Supply Chain Dataset (Helix &amp; Vector) · Pure-Python Django + OOP Scikit-Learn Pipeline
+  </footer>
+</body>
+</html>

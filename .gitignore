@@ -1,0 +1,46 @@
+# Virtual environments & Python caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment variables & local secrets
+.env
+.env.*
+!.env.example
+
+# Generated runtime data, models, DB, staticfiles & JSON artifacts (rebuilt via `python -m src.pipeline --phase all`)
+data/processed/
+artifacts/
+*.sqlite3
+*.sqlite3-journal
+staticfiles/
+
+# Local review notes / temporary files
+Improvement.txt
+*.bak
+*.tmp
+*~
+
+# OS & IDE artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+
+# Keep screenshots & static showcase figures tracked so README renders on GitHub
+!docs/screenshots/
+!docs/screenshots/*.png
+!reports/figures/
+!reports/figures/*.png

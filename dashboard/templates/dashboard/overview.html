@@ -1,0 +1,239 @@
+{% extends "dashboard/base.html" %}
+{% load static %}
+{% block title %}Overview · GPU Supply Chain AI/ML{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>Supply Chain Forecasting &amp; Risk Overview</h1>
+  <p class="subtitle">
+    Chronological hold-out split cutoff: <strong>{{ metrics.cleaning.split_cutoff_date }}</strong>
+    ({{ metrics.cleaning.train_rows }} train rows · {{ metrics.cleaning.test_rows }} hold-out rows · strictly ex-ante &amp; lagged operational features)
+  </p>
+</div>
+
+<div class="insight-banner">
+  <strong>Key Outcome:</strong>
+  Early-warning classifier flags <strong>{{ shortage_champion_scores.TP }} of {{ shortage_champion_scores.TP|add:shortage_champion_scores.FN }}</strong>
+  hold-out shortages one week ahead (<strong>{{ shortage_champion_scores.Recall|floatformat:3 }}</strong> recall, 95% CI: {{ shortage_champion_scores.Recall_CI95 }};
+  false alarms: <strong>{{ shortage_champion_scores.FP }}</strong>) — saving <strong>${{ cost_current.savings_vs_no_alert|floatformat:0 }}</strong>
+  vs. no-alert baseline at threshold {{ cost_current.threshold }}.
+  Demand MAE improves <strong>{{ mae_gain_pct }}%</strong> over naive last-week persistence ({{ demand_champion_scores.MAE }} vs {{ naive_mae }}).
+</div>
+
+<section class="grid grid-4">
+  <div class="card">
+    <div class="kpi-label">Demand Champion</div>
+    <div class="kpi-value">{{ demand_champion_name }}</div>
+    <div class="kpi-meta">MAE: {{ demand_champion_scores.MAE }} (Naive: {{ naive_mae }}) · R²: {{ demand_champion_scores.R2 }}</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Supply Champion</div>
+    <div class="kpi-value">{{ supply_champion_name }}</div>
+    <div class="kpi-meta">MAE: {{ supply_champion_scores.MAE }} · RMSE: {{ supply_champion_scores.RMSE }} · R²: {{ supply_champion_scores.R2 }}</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Shortage Early Warning</div>
+    <div class="kpi-value">{{ shortage_champion_name }}</div>
+    <div class="kpi-meta">Recall: {{ shortage_champion_scores.Recall }} · Precision: {{ shortage_champion_scores.Precision }} · F1: {{ shortage_champion_scores.F1 }}</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Anomaly Ground Truth</div>
+    <div class="kpi-value">F1 {{ metrics.order_anomalies.ground_truth_metrics.f1 }}</div>
+    <div class="kpi-meta">
+      Recall: {{ metrics.order_anomalies.ground_truth_metrics.recall }} ·
+      Precision: {{ metrics.order_anomalies.ground_truth_metrics.precision }}
+      ({{ metrics.order_anomalies.flagged_orders }} flagged / {{ metrics.order_anomalies.ground_truth_metrics.injected_total }} injected)
+    </div>
+  </div>
+</section>
+
+<section class="card mt-2">
+  <h2>Business Cost Matrix &amp; Alert Threshold Optimizer</h2>
+  <p class="kpi-meta">Adjust missed-shortage penalty vs. false-alarm expedition cost and decision threshold to translate Recall into dollars.</p>
+  <form method="get" class="mt-1">
+    <input type="hidden" name="slice" value="{{ selected_slice }}">
+    <div class="form-grid">
+      {% for field in cost_form %}
+        <div class="form-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+        </div>
+      {% endfor %}
+      <div class="form-field" style="display:flex; align-items:flex-end;">
+        <button type="submit" class="btn btn-primary" style="width:100%;">Evaluate Cost &amp; Threshold</button>
+      </div>
+    </div>
+  </form>
+
+  <div class="grid grid-4 mt-1">
+    <div class="card">
+      <div class="kpi-label">Operating Threshold ({{ cost_current.threshold }})</div>
+      <div class="kpi-value">${{ cost_current.expected_cost|floatformat:0 }}</div>
+      <div class="kpi-meta">TP: {{ cost_current.tp }} · FN: {{ cost_current.fn }} · FP: {{ cost_current.fp }} · TN: {{ cost_current.tn }}</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">Net Savings vs No-Alert</div>
+      <div class="kpi-value">${{ cost_current.savings_vs_no_alert|floatformat:0 }}</div>
+      <div class="kpi-meta">No-alert baseline cost: ${{ cost_sweep.no_alert_cost|floatformat:0 }}</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">Recall &amp; 95% Wilson CI</div>
+      <div class="kpi-value">{{ cost_current.recall }}</div>
+      <div class="kpi-meta">CI95: {{ cost_current.recall_ci95 }} · Precision: {{ cost_current.precision }}</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">Cost-Optimal Threshold</div>
+      <div class="kpi-value">{{ cost_sweep.optimal.threshold }}</div>
+      <div class="kpi-meta">Min Cost: ${{ cost_sweep.optimal.expected_cost|floatformat:0 }} (Recall: {{ cost_sweep.optimal.recall }})</div>
+    </div>
+  </div>
+</section>
+
+<section class="grid grid-2 mt-2">
+  <div class="card">
+    <h2>Demand Forecasting Benchmarks</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Model</th><th>MAE</th><th>RMSE</th><th>R²</th><th>CV MAE</th></tr>
+        </thead>
+        <tbody>
+          {% for name, scores in metrics.demand_forecast.models.items %}
+            <tr>
+              <td>
+                {{ name }}
+                {% if name == demand_champion_name %}<span class="badge badge-accent">Lowest MAE</span>{% endif %}
+              </td>
+              <td>{{ scores.MAE }}</td>
+              <td>{{ scores.RMSE }}</td>
+              <td>{{ scores.R2 }}</td>
+              <td>{{ scores.CV_MAE_mean|default:"—" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Supply Forecasting Benchmarks</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Model</th><th>MAE</th><th>RMSE</th><th>R²</th><th>CV MAE</th></tr>
+        </thead>
+        <tbody>
+          {% for name, scores in metrics.supply_forecast.models.items %}
+            <tr>
+              <td>
+                {{ name }}
+                {% if name == supply_champion_name %}<span class="badge badge-accent">Lowest MAE</span>{% endif %}
+              </td>
+              <td>{{ scores.MAE }}</td>
+              <td>{{ scores.RMSE }}</td>
+              <td>{{ scores.R2 }}</td>
+              <td>{{ scores.CV_MAE_mean|default:"—" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="grid grid-2 mt-2">
+  <div class="card">
+    <h2>Shortage Early-Warning Benchmarks</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Approach</th><th>Precision</th><th>Recall (95% CI)</th><th>F1</th></tr>
+        </thead>
+        <tbody>
+          {% for name, scores in metrics.shortage_prediction.models.items %}
+            <tr>
+              <td>
+                {{ name }}
+                {% if name == shortage_champion_name %}<span class="badge badge-accent">Best F1</span>{% endif %}
+              </td>
+              <td>{{ scores.Precision }}</td>
+              <td>{{ scores.Recall }} <span class="kpi-meta">{{ scores.Recall_CI95 }}</span></td>
+              <td>{{ scores.F1 }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Sliced Demand MAE &amp; Drift Status</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Family | Region Slice</th><th>Hold-Out MAE</th></tr></thead>
+        <tbody>
+          {% for slice_name, val in metrics.demand_forecast.sliced_mae_by_family_region.items %}
+            <tr><td>{{ slice_name }}</td><td>{{ val }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="kpi-meta mt-1">
+      Retrain Recommended:
+      {% if metrics.monitoring.health.retrain_recommended %}
+        <span class="badge badge-warn">Yes</span>
+      {% else %}
+        <span class="badge badge-ok">No</span>
+      {% endif %}
+      — {{ metrics.monitoring.health.retrain_reason }}
+    </p>
+  </div>
+</section>
+
+<section class="mt-2">
+  <h2>Model Evaluation Visualizations</h2>
+  <div class="grid grid-2">
+    <div class="card">
+      <div class="slice-header">
+        <h3 style="margin:0;">Hold-Out Demand Forecast vs Actual</h3>
+        <select id="sliceSelect" aria-label="Select GPU Family and Region Slice">
+          {% for key in slice_keys %}
+            <option value="{{ key }}" {% if key == selected_slice %}selected{% endif %}>{{ key }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <svg id="sliceChart" viewBox="0 0 640 310" style="width:100%; height:auto; background:#0f1722; border:1px solid #273244; border-radius:8px;"></svg>
+      <div class="chart-legend">
+        <span><span class="legend-dot" style="background:#ffffff;"></span>Actual</span>
+        <span><span class="legend-dot" style="background:#76b900;"></span>{{ demand_champion_name }}</span>
+        <span><span class="legend-dot" style="background:#38bdf8;"></span>Naive (Lag-1)</span>
+        <span><span class="legend-dot" style="background:#f59e0b;"></span>Random Forest</span>
+      </div>
+    </div>
+
+    {% for fig in eval_figures %}
+      <div class="card figure-card">
+        <h3>{{ fig.title }}</h3>
+        <img src="{{ fig.url }}" alt="{{ fig.title }}">
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="mt-2">
+  <h2>Exploratory Data Analysis (EDA) Visuals</h2>
+  <div class="grid grid-3">
+    {% for fig in eda_figures %}
+      <div class="card figure-card">
+        <h3>{{ fig.title }}</h3>
+        <img src="{{ fig.url }}" alt="{{ fig.title }}">
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+<script src="{% static 'dashboard/js/slice_chart.js' %}"></script>
+<script>
+  window.initSliceChart({{ slice_series_json|safe }}, "sliceSelect", "sliceChart");
+</script>
+{% endblock %}

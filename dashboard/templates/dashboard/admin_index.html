@@ -1,0 +1,378 @@
+{% extends "admin/index.html" %}
+{% load static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    .adm-analytics { margin-top: 24px; display: flex; flex-direction: column; gap: 18px; }
+    .adm-links { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+    .adm-link-btn {
+      display: inline-block; padding: 6px 12px; border-radius: 4px;
+      background: var(--primary, #417690); color: var(--primary-fg, #fff) !important;
+      text-decoration: none; font-weight: 600; font-size: 12px;
+    }
+    .adm-link-btn:hover { opacity: 0.9; }
+    .adm-banner {
+      padding: 12px 16px; border-radius: 6px;
+      border-left: 4px solid #76b900;
+      background: var(--darkened-bg, #f8f8f8);
+      color: var(--body-fg, #333);
+      line-height: 1.5;
+    }
+    .adm-kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px;
+    }
+    .adm-kpi-card {
+      padding: 12px 14px; border-radius: 6px;
+      border: 1px solid var(--hairline-color, #ddd);
+      background: var(--body-bg, #fff);
+    }
+    .adm-kpi-label { font-size: 11px; text-transform: uppercase; opacity: 0.75; margin-bottom: 4px; }
+    .adm-kpi-value { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+    .adm-kpi-meta { font-size: 12px; opacity: 0.85; }
+    .adm-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+    .adm-grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .adm-card {
+      padding: 14px; border-radius: 6px;
+      border: 1px solid var(--hairline-color, #ddd);
+      background: var(--body-bg, #fff);
+    }
+    .adm-card h3 { margin: 0 0 10px 0; font-size: 14px; }
+    .adm-table-wrap { overflow-x: auto; }
+    .adm-table-wrap table { width: 100%; border-collapse: collapse; }
+    .adm-table-wrap th, .adm-table-wrap td { padding: 6px 8px; text-align: left; }
+    .adm-slice-header {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 8px; margin-bottom: 10px;
+    }
+    .adm-chart-legend {
+      display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; font-size: 12px;
+    }
+    .adm-legend-dot {
+      display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px;
+    }
+    .adm-figure-img {
+      width: 100%; height: auto; border-radius: 4px;
+      border: 1px solid var(--hairline-color, #ddd); display: block;
+    }
+    .adm-badge {
+      display: inline-block; padding: 2px 7px; border-radius: 10px;
+      font-size: 11px; font-weight: 600;
+      background: var(--darkened-bg, #eee);
+    }
+    .adm-badge-accent { background: rgba(118, 185, 0, 0.2); color: #5c9400; }
+    .adm-badge-warn { background: rgba(245, 158, 11, 0.2); color: #b45309; }
+    .adm-badge-danger { background: rgba(239, 68, 68, 0.2); color: #b91c1c; }
+    .adm-badge-ok { background: rgba(34, 197, 94, 0.2); color: #15803d; }
+  </style>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  {% include "admin/app_list.html" with app_list=app_list show_changelinks=True %}
+
+  <div class="adm-analytics">
+    <div class="adm-links">
+      <a class="adm-link-btn" href="{% url 'dashboard:overview' %}">Frontend Overview &amp; Charts</a>
+      <a class="adm-link-btn" href="{% url 'dashboard:scenario' %}">What-If Simulator</a>
+      <a class="adm-link-btn" href="{% url 'dashboard:segments' %}">Segments &amp; Anomalies Triage</a>
+      <a class="adm-link-btn" href="{% url 'dashboard:pipeline' %}">Pipeline &amp; Drift Console</a>
+    </div>
+
+    {% if analytics_error %}
+      <div class="module" style="padding: 12px;">
+        <strong>Analytics unavailable:</strong> {{ analytics_error }}
+      </div>
+    {% elif metrics %}
+      <div class="adm-banner">
+        <strong>Key Outcome:</strong>
+        Early-warning classifier flags <strong>{{ shortage_champion_scores.TP }} of {{ shortage_champion_scores.TP|add:shortage_champion_scores.FN }}</strong>
+        hold-out shortages one week ahead (<strong>{{ shortage_champion_scores.Recall|floatformat:3 }}</strong> recall, 95% CI: {{ shortage_champion_scores.Recall_CI95 }};
+        false alarms: <strong>{{ shortage_champion_scores.FP }}</strong>) — saving <strong>${{ cost_current.savings_vs_no_alert|floatformat:0 }}</strong>
+        vs. no-alert baseline at threshold {{ cost_current.threshold }}.
+        Demand MAE improves <strong>{{ mae_gain_pct }}%</strong> over naive last-week persistence ({{ demand_champion_scores.MAE }} vs {{ naive_mae }}).
+      </div>
+
+      <div class="adm-kpi-grid">
+        <div class="adm-kpi-card">
+          <div class="adm-kpi-label">Demand Champion</div>
+          <div class="adm-kpi-value">{{ demand_champion_name }}</div>
+          <div class="adm-kpi-meta">MAE: {{ demand_champion_scores.MAE }} (Naive: {{ naive_mae }}) · R²: {{ demand_champion_scores.R2 }}</div>
+        </div>
+        <div class="adm-kpi-card">
+          <div class="adm-kpi-label">Supply Champion</div>
+          <div class="adm-kpi-value">{{ supply_champion_name }}</div>
+          <div class="adm-kpi-meta">MAE: {{ supply_champion_scores.MAE }} · RMSE: {{ supply_champion_scores.RMSE }} · R²: {{ supply_champion_scores.R2 }}</div>
+        </div>
+        <div class="adm-kpi-card">
+          <div class="adm-kpi-label">Shortage Early Warning</div>
+          <div class="adm-kpi-value">{{ shortage_champion_name }}</div>
+          <div class="adm-kpi-meta">Recall: {{ shortage_champion_scores.Recall }} · Precision: {{ shortage_champion_scores.Precision }} · F1: {{ shortage_champion_scores.F1 }}</div>
+        </div>
+        <div class="adm-kpi-card">
+          <div class="adm-kpi-label">Anomaly Ground Truth</div>
+          <div class="adm-kpi-value">F1 {{ anomaly_summary.ground_truth_metrics.f1 }}</div>
+          <div class="adm-kpi-meta">
+            Recall: {{ anomaly_summary.ground_truth_metrics.recall }} ·
+            Precision: {{ anomaly_summary.ground_truth_metrics.precision }}
+            ({{ anomaly_summary.flagged_orders }} flagged / {{ anomaly_summary.ground_truth_metrics.injected_total }} injected)
+          </div>
+        </div>
+      </div>
+
+      <div class="module">
+        <h2 style="padding: 8px 12px; margin: 0;">Model Evaluation &amp; Interactive Forecast Charts</h2>
+        <div style="padding: 14px;">
+          <div class="adm-grid-2">
+            <div class="adm-card">
+              <div class="adm-slice-header">
+                <h3 style="margin:0;">Hold-Out Demand Forecast vs Actual</h3>
+                <select id="sliceSelect" aria-label="Select GPU Family and Region Slice">
+                  {% for key in slice_keys %}
+                    <option value="{{ key }}" {% if key == selected_slice %}selected{% endif %}>{{ key }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <svg id="sliceChart" viewBox="0 0 640 310" style="width:100%; height:auto; background:#0f1722; border:1px solid #273244; border-radius:8px;"></svg>
+              <div class="adm-chart-legend">
+                <span><span class="adm-legend-dot" style="background:#ffffff;"></span>Actual</span>
+                <span><span class="adm-legend-dot" style="background:#76b900;"></span>{{ demand_champion_name }}</span>
+                <span><span class="adm-legend-dot" style="background:#38bdf8;"></span>Naive (Lag-1)</span>
+                <span><span class="adm-legend-dot" style="background:#f59e0b;"></span>Random Forest</span>
+              </div>
+            </div>
+
+            {% for fig in eval_figures %}
+              <div class="adm-card">
+                <h3>{{ fig.title }}</h3>
+                <img class="adm-figure-img" src="{{ fig.url }}" alt="{{ fig.title }}">
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <div class="module">
+        <h2 style="padding: 8px 12px; margin: 0;">Exploratory Data Analysis (EDA) Charts</h2>
+        <div style="padding: 14px;">
+          <div class="adm-grid-3">
+            {% for fig in eda_figures %}
+              <div class="adm-card">
+                <h3>{{ fig.title }}</h3>
+                <img class="adm-figure-img" src="{{ fig.url }}" alt="{{ fig.title }}">
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <div class="adm-grid-2">
+        <div class="module">
+          <h2 style="padding: 8px 12px; margin: 0;">Demand Forecasting Benchmarks</h2>
+          <div class="adm-table-wrap" style="padding: 10px;">
+            <table>
+              <thead><tr><th>Model</th><th>MAE</th><th>RMSE</th><th>R²</th><th>CV MAE</th></tr></thead>
+              <tbody>
+                {% for name, scores in metrics.demand_forecast.models.items %}
+                  <tr>
+                    <td>
+                      {{ name }}
+                      {% if name == demand_champion_name %}<span class="adm-badge adm-badge-accent">Lowest MAE</span>{% endif %}
+                    </td>
+                    <td>{{ scores.MAE }}</td>
+                    <td>{{ scores.RMSE }}</td>
+                    <td>{{ scores.R2 }}</td>
+                    <td>{{ scores.CV_MAE_mean|default:"—" }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="module">
+          <h2 style="padding: 8px 12px; margin: 0;">Supply Forecasting Benchmarks</h2>
+          <div class="adm-table-wrap" style="padding: 10px;">
+            <table>
+              <thead><tr><th>Model</th><th>MAE</th><th>RMSE</th><th>R²</th><th>CV MAE</th></tr></thead>
+              <tbody>
+                {% for name, scores in metrics.supply_forecast.models.items %}
+                  <tr>
+                    <td>
+                      {{ name }}
+                      {% if name == supply_champion_name %}<span class="adm-badge adm-badge-accent">Lowest MAE</span>{% endif %}
+                    </td>
+                    <td>{{ scores.MAE }}</td>
+                    <td>{{ scores.RMSE }}</td>
+                    <td>{{ scores.R2 }}</td>
+                    <td>{{ scores.CV_MAE_mean|default:"—" }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="adm-grid-2">
+        <div class="module">
+          <h2 style="padding: 8px 12px; margin: 0;">Shortage Early-Warning Benchmarks</h2>
+          <div class="adm-table-wrap" style="padding: 10px;">
+            <table>
+              <thead><tr><th>Approach</th><th>Precision</th><th>Recall (95% CI)</th><th>F1</th></tr></thead>
+              <tbody>
+                {% for name, scores in metrics.shortage_prediction.models.items %}
+                  <tr>
+                    <td>
+                      {{ name }}
+                      {% if name == shortage_champion_name %}<span class="adm-badge adm-badge-accent">Best F1</span>{% endif %}
+                    </td>
+                    <td>{{ scores.Precision }}</td>
+                    <td>{{ scores.Recall }} <span class="adm-kpi-meta">{{ scores.Recall_CI95 }}</span></td>
+                    <td>{{ scores.F1 }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="module">
+          <h2 style="padding: 8px 12px; margin: 0;">Sliced Demand MAE &amp; Drift Status</h2>
+          <div class="adm-table-wrap" style="padding: 10px;">
+            <table>
+              <thead><tr><th>Family | Region Slice</th><th>Hold-Out MAE</th></tr></thead>
+              <tbody>
+                {% for slice_name, val in metrics.demand_forecast.sliced_mae_by_family_region.items %}
+                  <tr><td>{{ slice_name }}</td><td>{{ val }}</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+            <p class="adm-kpi-meta" style="margin-top: 8px;">
+              Retrain Recommended:
+              {% if metrics.monitoring.health.retrain_recommended %}
+                <span class="adm-badge adm-badge-warn">Yes</span>
+              {% else %}
+                <span class="adm-badge adm-badge-ok">No</span>
+              {% endif %}
+              — {{ metrics.monitoring.health.retrain_reason }}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="module">
+        <h2 style="padding: 8px 12px; margin: 0;">Customer Buyer Segments (K-Means Centroids, ARI = {{ segmentation.kmeans_ward_ari }})</h2>
+        <div class="adm-table-wrap" style="padding: 10px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Segment Name</th><th>Customers</th><th>Avg Annual Units</th><th>Avg Order Units</th>
+                <th>Orders / Yr</th><th>Contract Months</th><th>Price Sensitivity</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for seg in segmentation.segment_profiles %}
+                <tr>
+                  <td><strong>{{ seg.segment_name }}</strong></td>
+                  <td><span class="adm-badge adm-badge-accent">{{ seg.customers }}</span></td>
+                  <td>{{ seg.annual_units }}</td>
+                  <td>{{ seg.avg_order_units }}</td>
+                  <td>{{ seg.orders_per_year }}</td>
+                  <td>{{ seg.contract_months }}</td>
+                  <td>{{ seg.price_sensitivity_score }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="module">
+        <h2 style="padding: 8px 12px; margin: 0;">
+          Flagged Anomalous Orders ({{ anomaly_summary.flagged_orders }} of {{ anomaly_summary.total_orders }} orders)
+        </h2>
+        <div class="adm-table-wrap" style="padding: 10px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Order ID</th><th>Family</th><th>Region</th><th>Qty</th>
+                <th>Unit Price ($)</th><th>Delay Days</th><th>Score</th><th>Triage Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for o in flagged_orders %}
+                <tr>
+                  <td><strong>{{ o.order_id }}</strong></td>
+                  <td>{{ o.gpu_family }}</td>
+                  <td>{{ o.region }}</td>
+                  <td>{{ o.quantity }}</td>
+                  <td>${{ o.unit_price_usd }}</td>
+                  <td>{{ o.delay_days }}</td>
+                  <td>{{ o.anomaly_score }}</td>
+                  <td>
+                    {% if o.review_status == "CONFIRMED_ERROR" %}
+                      <span class="adm-badge adm-badge-danger">{{ o.review_status_label }}</span>
+                    {% elif o.review_status == "LEGITIMATE" %}
+                      <span class="adm-badge adm-badge-ok">{{ o.review_status_label }}</span>
+                    {% else %}
+                      <span class="adm-badge adm-badge-warn">{{ o.review_status_label }}</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="module">
+        <h2 style="padding: 8px 12px; margin: 0;">Recent What-If Scenario Runs (SQLite)</h2>
+        <div class="adm-table-wrap" style="padding: 10px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th><th>Family</th><th>Region</th><th>Week</th>
+                <th>Demand</th><th>Supply</th><th>Gap</th><th>Coverage</th><th>Shortage</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in recent_scenarios %}
+                <tr>
+                  <td>{{ r.created_at|date:"Y-m-d H:i" }}</td>
+                  <td>{{ r.gpu_family }}</td>
+                  <td>{{ r.region }}</td>
+                  <td>{{ r.week_of_year }}</td>
+                  <td>{{ r.forecast_demand }}</td>
+                  <td>{{ r.forecast_supply }}</td>
+                  <td>{{ r.gap }}</td>
+                  <td>{{ r.coverage }}</td>
+                  <td>
+                    {% if r.shortage == "YES" %}
+                      <span class="adm-badge adm-badge-danger">YES</span>
+                    {% else %}
+                      <span class="adm-badge adm-badge-ok">no</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="9">No saved scenario runs yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block footer %}
+  {{ block.super }}
+  {% if slice_series_json %}
+    <script src="{% static 'dashboard/js/slice_chart.js' %}"></script>
+    <script>
+      window.initSliceChart({{ slice_series_json|safe }}, "sliceSelect", "sliceChart");
+    </script>
+  {% endif %}
+{% endblock %}

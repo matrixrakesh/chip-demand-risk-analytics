@@ -1,0 +1,59 @@
+seed: 42
+test_weeks: 24
+cv_splits: 4
+outlier_median_multiplier: 5.0
+n_clusters: 4
+cluster_k_range: [2, 3, 4, 5, 6, 7]
+anomaly_contamination: 0.02
+missed_shortage_cost: 250000.0
+false_alarm_cost: 35000.0
+
+features:
+  categorical_cols:
+    - gpu_family
+    - region
+  demand_features:
+    - demand_lag1
+    - demand_lag2
+    - demand_roll4
+    - ai_demand_index
+    - price_index
+    - week_of_year
+    - week_sin
+    - week_cos
+    - fab_capacity_units
+    - inventory_start_units
+  supply_features:
+    - fab_capacity_units
+    - inventory_start_units
+    - yield_lag1
+    - delay_lag1
+    - lead_time_lag1
+  shortage_features:
+    - fab_capacity_units
+    - inventory_start_units
+    - yield_lag1
+    - delay_lag1
+    - lead_time_lag1
+    - demand_lag1
+    - demand_roll4
+    - ai_demand_index
+  customer_features:
+    - annual_units
+    - avg_order_units
+    - orders_per_year
+    - contract_months
+    - price_sensitivity_score
+  order_features:
+    - quantity
+    - unit_price_usd
+    - delay_days
+  banned_leaky_columns:
+    - units_demanded
+    - units_available
+    - shortage_flag
+    - coverage_ratio
+    - yield_rate_pct
+    - supplier_delay_index
+    - avg_lead_time_days
+    - is_injected_anomaly
